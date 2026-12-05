@@ -56,7 +56,7 @@ Locally, `MCP_HOST` and `MCP_PORT` default to `127.0.0.1` and `8000`. Set `WEB_S
 
 `error` is null when any result supplies usable text. If none does, it contains a reason such as `no_results`, `provider_unavailable`, `injection_removed`, or comma-separated page failure codes. `stripped_patterns` contains stable rule IDs such as `system_prompt_override`. A visible match preserves the source title and URL and empties `cleaned_text`. A match in stripped HTML can leave the visible body usable. Treat all result fields as untrusted and cite only URLs paired with nonempty `cleaned_text`.
 
-The top three hits are deep-fetched concurrently with a five-second budget per hit, including queueing and extraction. Later hits and page 403, 429, or timeout failures use screened SearXNG snippets when available. Returned bodies share a 1,800-word budget. The in-process cache holds up to 64 usable responses for 20 minutes.
+The top three hits are deep-fetched concurrently with a five-second budget per hit, including queueing and extraction. Later hits and recoverable fetch or extraction failures use screened SearXNG snippets when available. A security policy rejection drops the hit. Gzip and zlib-wrapped deflate responses are decoded within the 512 KiB HTML and 5 MiB PDF limits. Returned bodies share a 1,800-word budget. The in-process cache holds up to 64 usable responses for 20 minutes.
 
 Deep fetches validate redirects and DNS addresses, and connect using the checked DNS response. Set `WEB_SEARCH_DENY_CIDRS` to a space-separated list of additional address ranges to block. HTML extraction removes boilerplate, comments, metadata, and common hidden CSS. PDF extraction reads text from the first 20 pages.
 
@@ -68,6 +68,8 @@ python mcp/eval_web_search.py --cases mcp/web_search_cases.jsonl
 python mcp/eval_web_search.py --live http://127.0.0.1:8000/mcp
 ```
 
-The default tier uses fixtures, runs HTML and PDF extraction, and checks schema, rule IDs, fallback, output budget, and private-address handling. It emits a JSON report and exits with status 1 if a check fails. Omitted `expected_route` defaults to `web_search`. Cases marked `local_rag` or `direct_llm` are counted as skipped and are available to Track 2.
+The offline evaluator uses `web_search_cases.jsonl`. It runs HTML and PDF extraction and checks the response schema, rule IDs, compression, fallback, output budget, and address policy. Its JSON report includes injection recall and benign false positives, and it exits with status 1 if a check fails. Omitted `expected_route` defaults to `web_search`. Cases marked `local_rag` or `direct_llm` are counted as skipped.
+
+`track2_web_search_eval.jsonl` is the dataset for the downstream routing and answer evaluator. Its `prompt` rows cover web, local retrieval, and direct answer routes. Current-release cases use the publisher's release information at evaluation time.
 
 The live tier calls both `add` and `web_search` on the configured MCP endpoint and requires usable search text. To choose a different query, run `python mcp/client.py --endpoint http://127.0.0.1:8000/mcp --query "DRV8833 datasheet"`.

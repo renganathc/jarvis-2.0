@@ -14,7 +14,7 @@ import aiohttp
 from pydantic import Field
 
 from .web_content import MAX_OUTPUT_BYTES
-from .web_fetch import FetchError, PublicResolver, fetch_page, public_url
+from .web_fetch import ACCEPT_ENCODING, BlockedFetchError, FetchError, PublicResolver, fetch_page, public_url
 from .web_provider import Hit, search_hits
 from .web_security import prepare_result
 
@@ -104,16 +104,22 @@ async def collect(session, hit: Hit, query: str):
         async with asyncio.timeout(5), page_slots:
             url, kind, data = await fetch_page(session, hit.url)
             title, body, removed = await extract(kind, data)
-        return screened_result(title, body, removed, hit.title, url, query)
+        result, reason = screened_result(title, body, removed, hit.title, url, query)
+        if result is not None:
+            return result, reason
+    except BlockedFetchError as exc:
+        return None, str(exc)
     except FetchError as exc:
         reason = str(exc)
     except TimeoutError:
         reason = "timeout"
     except (aiohttp.ClientError, OSError, ValueError):
         reason = "fetch_failed"
-    if reason in {"http_403", "http_429", "timeout"} and hit.snippet:
-        logger.info("web_search page_fallback reason=%s", reason)
-        return snippet_result(hit, query)
+    if hit.snippet:
+        result, snippet_reason = snippet_result(hit, query)
+        if result is not None:
+            logger.info("web_search page_fallback reason=%s", reason)
+            return result, snippet_reason
     return None, reason
 
 
@@ -160,7 +166,7 @@ async def web_search(
     connector = aiohttp.TCPConnector(resolver=PublicResolver(), use_dns_cache=False)
     async with aiohttp.ClientSession(
         connector=connector, cookie_jar=aiohttp.DummyCookieJar(),
-        trust_env=False, auto_decompress=False, headers={"Accept-Encoding": "identity"},
+        trust_env=False, auto_decompress=False, headers={"Accept-Encoding": ACCEPT_ENCODING},
     ) as session:
         outcomes = await asyncio.gather(*(collect(session, hit, query) for hit in hits[:3]))
     outcomes.extend(snippet_result(hit, query) for hit in hits[3:])

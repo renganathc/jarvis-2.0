@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import aiohttp
 from yarl import URL
 
-from .web_fetch import FetchError, read_limited
+from .web_fetch import ACCEPT_ENCODING, FetchError, read_limited
 
 
 @dataclass(frozen=True)
@@ -48,7 +48,10 @@ async def search_hits(provider: str, base_url: str, query: str, limit: int) -> l
     if endpoint.scheme not in ("http", "https") or not endpoint.host or endpoint.user is not None:
         raise FetchError("invalid_provider_url")
     async with asyncio.timeout(6), provider_slots:
-        async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as session:
+        async with aiohttp.ClientSession(
+            cookie_jar=aiohttp.DummyCookieJar(), auto_decompress=False,
+            headers={"Accept-Encoding": ACCEPT_ENCODING},
+        ) as session:
             async with session.get(endpoint, params={"q": query, "format": "json"},
                                    allow_redirects=False) as response:
                 if response.status != 200:

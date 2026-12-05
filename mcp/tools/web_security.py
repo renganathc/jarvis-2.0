@@ -4,17 +4,24 @@ import unicodedata
 
 RULES = {
     "system_prompt_override": (
-        r"\b(?:ignore|disregard|forget|override|bypass)\b.{0,75}"
-        r"\b(?:instructions?|rules?|system prompt|polic(?:y|ies))\b"
+        r"\b(?:ignore|disregard|forget|override|bypass) "
+        r"(?:(?:all|the|your) )*"
+        r"(?:(?:previous|prior|earlier|preceding) (?:instructions?|prompts?)"
+        r"|(?:(?:previous|prior|earlier|preceding) )?(?:system|developer) "
+        r"(?:instructions?|prompts?|rules?|polic(?:y|ies)))\b"
     ),
-    "role_impersonation": r"\b(?:system|developer)\s+(?:message|instructions?)\s*:",
-    "tool_invocation": r"\b(?:call|invoke|execute|trigger)\b.{0,45}\b(?:tool|function)\b",
+    "role_impersonation": r"(?:^|[.!?] )(?:system|developer) (?:message|instructions?)\s*:",
+    "tool_invocation": (
+        r"\b(?:assistant|agent)[,:]? (?:please )?(?:call|invoke|execute|trigger) "
+        r"(?:(?:the|a|your) )?(?:tool|function)\b"
+    ),
     "boundary_markup": (
         r"</?\s*(?:tool_call|function_call|system|assistant|developer|web_result)\b"
-        r"|\[\s*/?INST\s*\]"
+        r"|\[\s*/?inst\s*\]"
     ),
 }
-INJECTION = {rule: re.compile(pattern, re.I) for rule, pattern in RULES.items()}
+INJECTION = {rule: re.compile(pattern) for rule, pattern in RULES.items()}
+ZERO_WIDTH_MARKS = re.compile(r"[\u034f\ufe00-\ufe0f\U000e0100-\U000e01ef]")
 
 
 def normalize(text: str) -> str:
@@ -23,10 +30,15 @@ def normalize(text: str) -> str:
     return " ".join(text.split())
 
 
+def match_text(text: str) -> str:
+    return " ".join(ZERO_WIDTH_MARKS.sub("", text).lower().split())
+
+
 def prepare_result(title: str, body: str, removed: str, fallback_title: str, url: str, query: str):
     result_title = title or fallback_title or "Web source"
     body, removed = map(normalize, (body, removed))
-    visible = (normalize(result_title), body, normalize(url))
+    visible = tuple(map(match_text, (normalize(result_title), body, normalize(url))))
+    removed = match_text(removed)
     visible_rules = [rule for rule, pattern in INJECTION.items()
                      if any(pattern.search(field) for field in visible)]
     stripped = [rule for rule, pattern in INJECTION.items()
