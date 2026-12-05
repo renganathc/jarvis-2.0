@@ -1,15 +1,27 @@
+import argparse
 import asyncio
-from fastmcp import Client
 
-client = Client("http://127.0.0.1:8000/mcp")
+async def main(endpoint: str, query: str):
+    from fastmcp import Client
 
-async def main():
-    async with client : 
-        tools = await client.list_tools() 
-        assert "add" in [tool.name for tool in tools]
-        result = await client.call_tool("add" , {"a" : 24 , "b" : 6 })
-        assert result.data == 30 
-        print(" All tests passed successfully!")
+    async with Client(endpoint) as client:
+        names = {tool.name for tool in await client.list_tools()}
+        assert {"add", "web_search"} <= names
+        addition = await client.call_tool("add", {"a": 24, "b": 6})
+        assert addition.data == 30
+
+        search = await client.call_tool("web_search", {"query": query})
+        data = search.data
+        assert set(data) == {"query", "results", "error"}, data
+        assert data["query"] == query.strip(), data
+        assert data["error"] is None, data
+        assert any(item["cleaned_text"] for item in data["results"]), data
+    print("MCP smoke passed: add and web_search")
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument("--endpoint", default="http://127.0.0.1:8000/mcp")
+    cli.add_argument("--query", default="ESP32 datasheet")
+    args = cli.parse_args()
+    asyncio.run(main(args.endpoint, args.query))
