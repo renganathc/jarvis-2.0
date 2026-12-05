@@ -11,11 +11,16 @@ async def main(endpoint: str, query: str):
         assert addition.data == 30
 
         search = await client.call_tool("web_search", {"query": query})
-        data = search.data
-        assert set(data) == {"query", "results", "error"}, data
-        assert data["query"] == query.strip(), data
-        assert data["error"] is None, data
-        assert any(item["cleaned_text"] for item in data["results"]), data
+        data = search.structured_content
+        if data is None:
+            data = getattr(search.data, "root", search.data)
+        assert isinstance(data, dict), "Missing structured search response"
+        assert set(data) == {"query", "results", "error"}, "Invalid search response schema"
+        assert data["query"] == query.strip(), "Search response query mismatch"
+        assert data["error"] is None, "Search returned an error"
+        results = data["results"]
+        assert isinstance(results, list), "Invalid search results"
+        assert any(isinstance(item, dict) and item.get("cleaned_text") for item in results), "No usable search text"
     print("MCP smoke passed: add and web_search")
 
 

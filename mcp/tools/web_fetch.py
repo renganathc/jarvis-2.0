@@ -16,6 +16,7 @@ def require_public(host: str) -> None:
         ip = ipaddress.ip_address(host)
     except ValueError as exc:
         raise FetchError("invalid_address") from exc
+    original_ip = ip
     if isinstance(ip, ipaddress.IPv6Address):
         if ip.ipv4_mapped:
             ip = ip.ipv4_mapped
@@ -23,7 +24,8 @@ def require_public(host: str) -> None:
             raise FetchError("blocked_address")
     denied = os.getenv("WEB_SEARCH_DENY_CIDRS", "").split()
     if not ip.is_global or ip.is_multicast or ip.is_reserved or any(
-        ip in ipaddress.ip_network(cidr) for cidr in denied
+        ip in network or original_ip in network
+        for network in map(ipaddress.ip_network, denied)
     ):
         raise FetchError("blocked_address")
 

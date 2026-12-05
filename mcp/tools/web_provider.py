@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from dataclasses import dataclass
@@ -15,7 +16,9 @@ class Hit:
     snippet: str = ""
 
 
-# Local lookup for demo queries. Page fetching still requires public internet access.
+provider_slots = asyncio.Semaphore(8)
+
+
 DEMO_SOURCES = (
     ("esp32 espressif gpio electronics datasheet", "ESP32 Series Datasheet",
      "https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf"),
@@ -44,13 +47,17 @@ async def search_hits(provider: str, base_url: str, query: str, limit: int) -> l
     endpoint = URL(base_url.rstrip("/") + "/search")
     if endpoint.scheme not in ("http", "https") or not endpoint.host or endpoint.user is not None:
         raise FetchError("invalid_provider_url")
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6),
-                                     cookie_jar=aiohttp.DummyCookieJar()) as session:
-        async with session.get(endpoint, params={"q": query, "format": "json"},
-                               allow_redirects=False) as response:
-            if response.status != 200:
-                raise FetchError(f"provider_http_{response.status}")
-            payload = json.loads(await read_limited(response, 512 * 1024))
+    async with asyncio.timeout(6), provider_slots:
+        async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as session:
+            async with session.get(endpoint, params={"q": query, "format": "json"},
+                                   allow_redirects=False) as response:
+                if response.status != 200:
+                    raise FetchError(f"provider_http_{response.status}")
+                body = await read_limited(response, 512 * 1024)
+        try:
+            payload = json.loads(body)
+        except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
+            raise FetchError("provider_unavailable") from exc
     rows = payload.get("results") if isinstance(payload, dict) else None
     if not isinstance(rows, list):
         raise FetchError("invalid_provider_response")
