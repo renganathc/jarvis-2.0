@@ -43,7 +43,9 @@ class FixtureResponse:
         self.status = case.get("http_status", 302 if "redirect" in case else 200)
         self.headers = {"Location": case["redirect"]} if "redirect" in case else {}
         self.content_type = case.get("content_type", "application/pdf" if "pdf" in case else "text/html")
-        body = pdf_bytes(case["pdf"]) if "pdf" in case else case.get("html", "").encode()
+        self.charset = case.get("http_charset")
+        body = (pdf_bytes(case["pdf"]) if "pdf" in case
+                else case.get("html", "").encode(case.get("html_encoding", "utf-8")))
         body = body.ljust(case.get("body_bytes", 0))
         encoding = case.get("encoding")
         if encoding == "gzip":
@@ -155,7 +157,8 @@ async def check_resolver():
 
 async def check_provider_compression():
     expected = Hit("Reference", "https://example.com/reference", "A provider snippet.")
-    payload = {"results": [{"title": expected.title, "url": expected.url, "content": expected.snippet}]}
+    payload = {"results": [{"url": " "},
+                           {"title": expected.title, "url": expected.url, "content": expected.snippet}]}
     fixture = FixtureResponse({"html": json.dumps(payload), "encoding": "gzip"})
     with patch.object(aiohttp.ClientSession, "get", autospec=True, return_value=fixture) as request:
         hits = await search_hits("searxng", "https://provider.example", "test", 1)

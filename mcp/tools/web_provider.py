@@ -45,7 +45,8 @@ async def search_hits(provider: str, base_url: str, query: str, limit: int) -> l
         raise FetchError("provider_not_configured")
 
     endpoint = URL(base_url.rstrip("/") + "/search")
-    if endpoint.scheme not in ("http", "https") or not endpoint.host or endpoint.user is not None:
+    if (endpoint.scheme not in ("http", "https") or not endpoint.host
+            or endpoint.raw_user is not None or endpoint.raw_password is not None):
         raise FetchError("invalid_provider_url")
     async with asyncio.timeout(6), provider_slots:
         async with aiohttp.ClientSession(
@@ -67,10 +68,13 @@ async def search_hits(provider: str, base_url: str, query: str, limit: int) -> l
     hits = {}
     for row in rows:
         if isinstance(row, dict) and isinstance(row.get("url"), str):
+            url = row["url"].strip()
+            if not url:
+                continue
             title = row.get("title")
             snippet = row.get("content")
-            hits.setdefault(row["url"], Hit(
-                title if isinstance(title, str) else "", row["url"],
+            hits.setdefault(url, Hit(
+                title if isinstance(title, str) else "", url,
                 snippet if isinstance(snippet, str) else "",
             ))
     return list(hits.values())[:limit]

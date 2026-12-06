@@ -41,9 +41,9 @@ parser = Path(__file__).with_name("web_content.py")
 logger = logging.getLogger(f"fastmcp.{__name__}")
 
 
-async def extract(kind: str, data: bytes):
+async def extract(kind: str, data: bytes, charset: str | None = None):
     process = await asyncio.create_subprocess_exec(
-        sys.executable, str(parser), kind, stdin=asyncio.subprocess.PIPE,
+        sys.executable, str(parser), kind, charset or "", stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
     )
     output = bytearray()
@@ -102,8 +102,8 @@ def screened_result(title: str, body: str, removed: str, fallback_title: str, ur
 async def collect(session, hit: Hit, query: str):
     try:
         async with asyncio.timeout(5), page_slots:
-            url, kind, data = await fetch_page(session, hit.url)
-            title, body, removed = await extract(kind, data)
+            url, kind, charset, data = await fetch_page(session, hit.url)
+            title, body, removed = await extract(kind, data, charset)
         result, reason = screened_result(title, body, removed, hit.title, url, query)
         if result is not None:
             return result, reason

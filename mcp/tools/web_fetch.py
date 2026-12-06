@@ -45,7 +45,8 @@ def public_url(value: str | URL) -> URL:
         port = url.port
     except (ValueError, UnicodeError) as exc:
         raise FetchError("invalid_url") from exc
-    if url.scheme not in ("http", "https") or not host or url.user is not None:
+    if (url.scheme not in ("http", "https") or not host
+            or url.raw_user is not None or url.raw_password is not None):
         raise BlockedFetchError("blocked_url")
     if port != (443 if url.scheme == "https" else 80):
         raise BlockedFetchError("blocked_port")
@@ -129,5 +130,6 @@ async def fetch_page(session, source: str):
                       "application/octet-stream": 5 * 1024 * 1024}
             if kind not in limits:
                 raise FetchError("unsupported_content")
-            return str(url), kind, await read_limited(response, limits[kind])
+            charset = response.charset if kind in ("text/html", "application/xhtml+xml") else None
+            return str(url), kind, charset, await read_limited(response, limits[kind])
     raise FetchError("too_many_redirects")

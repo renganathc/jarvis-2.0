@@ -26,7 +26,8 @@ ZERO_WIDTH_MARKS = re.compile(r"[\u034f\ufe00-\ufe0f\U000e0100-\U000e01ef]")
 
 def normalize(text: str) -> str:
     text = unicodedata.normalize("NFKC", text)
-    text = "".join(char for char in text if unicodedata.category(char) != "Cf")
+    text = "".join(char for char in text
+                   if char.isspace() or unicodedata.category(char) not in {"Cc", "Cf"})
     return " ".join(text.split())
 
 
